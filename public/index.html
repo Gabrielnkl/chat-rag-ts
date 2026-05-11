@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChatApp — Dev Console</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg:       #0d0d0d;
+      --surface:  #141414;
+      --border:   #2a2a2a;
+      --accent:   #00ff88;
+      --accent2:  #00c8ff;
+      --danger:   #ff4455;
+      --text:     #e8e8e8;
+      --muted:    #666;
+      --user-bg:  #1a2a1f;
+      --bot-bg:   #141a24;
+      --tool-bg:  #1a1a10;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'IBM Plex Sans', sans-serif;
+      font-size: 14px;
+      height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      overflow: hidden;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .logo {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--accent);
+      letter-spacing: 0.05em;
+    }
+
+    .logo span { color: var(--muted); }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .status-dot {
+      display: inline-block;
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--danger);
+      margin-right: 6px;
+      transition: background 0.3s;
+    }
+    .status-dot.online { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+
+    .session-label {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .session-label b { color: var(--accent2); font-weight: 500; }
+
+    /* ── Main layout ── */
+    main {
+      display: grid;
+      grid-template-columns: 1fr 280px;
+      overflow: hidden;
+    }
+
+    /* ── Chat panel ── */
+    .chat-panel {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      scroll-behavior: smooth;
+    }
+
+    .messages::-webkit-scrollbar { width: 4px; }
+    .messages::-webkit-scrollbar-track { background: transparent; }
+    .messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .message {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-width: 85%;
+      animation: fadeUp 0.2s ease;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .message.user { align-self: flex-end; }
+    .message.assistant { align-self: flex-start; }
+    .message.tool { align-self: flex-start; max-width: 95%; }
+    .message.system { align-self: center; }
+
+    .msg-label {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .message.user .msg-label { text-align: right; color: var(--accent); }
+    .message.assistant .msg-label { color: var(--accent2); }
+    .message.tool .msg-label { color: #aa8800; }
+
+    .msg-bubble {
+      padding: 10px 14px;
+      border-radius: 4px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .message.user .msg-bubble {
+      background: var(--user-bg);
+      border: 1px solid #1e4030;
+      border-bottom-right-radius: 0;
+    }
+    .message.assistant .msg-bubble {
+      background: var(--bot-bg);
+      border: 1px solid #1a2535;
+      border-bottom-left-radius: 0;
+    }
+    .message.tool .msg-bubble {
+      background: var(--tool-bg);
+      border: 1px solid #2a2800;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      color: #ccaa00;
+    }
+    .message.system .msg-bubble {
+      background: transparent;
+      border: 1px dashed var(--border);
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+      padding: 6px 16px;
+    }
+
+    .typing-indicator {
+      display: flex;
+      gap: 5px;
+      padding: 12px 16px;
+      background: var(--bot-bg);
+      border: 1px solid #1a2535;
+      border-radius: 4px;
+      border-bottom-left-radius: 0;
+      width: fit-content;
+      align-self: flex-start;
+    }
+    .typing-indicator span {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--accent2);
+      animation: bounce 1s infinite;
+    }
+    .typing-indicator span:nth-child(2) { animation-delay: 0.15s; }
+    .typing-indicator span:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes bounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+      40% { transform: translateY(-5px); opacity: 1; }
+    }
+
+    /* ── Input area ── */
+    .input-area {
+      padding: 16px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    textarea {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      font-family: 'IBM Plex Sans', sans-serif;
+      font-size: 14px;
+      padding: 10px 14px;
+      resize: none;
+      min-height: 44px;
+      max-height: 140px;
+      line-height: 1.5;
+      transition: border-color 0.2s;
+      overflow-y: auto;
+    }
+    textarea:focus { outline: none; border-color: var(--accent); }
+    textarea::placeholder { color: var(--muted); }
+
+    .send-btn {
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: 4px;
+      padding: 10px 18px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      letter-spacing: 0.05em;
+      transition: opacity 0.15s, transform 0.1s;
+      white-space: nowrap;
+      height: 44px;
+    }
+    .send-btn:hover { opacity: 0.85; }
+    .send-btn:active { transform: scale(0.97); }
+    .send-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--surface);
+    }
+
+    .sidebar-section {
+      padding: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-title {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    /* ── Upload zone ── */
+    .upload-zone {
+      border: 1px dashed var(--border);
+      border-radius: 4px;
+      padding: 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+    }
+    .upload-zone:hover, .upload-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(0,255,136,0.03);
+    }
+    .upload-zone input[type="file"] {
+      position: absolute; inset: 0;
+      opacity: 0; cursor: pointer;
+      width: 100%; height: 100%;
+    }
+    .upload-icon {
+      font-size: 24px;
+      margin-bottom: 8px;
+      display: block;
+    }
+    .upload-zone p {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .upload-zone .file-types {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      color: var(--accent);
+      margin-top: 4px;
+    }
+
+    .upload-btn {
+      width: 100%;
+      margin-top: 10px;
+      background: transparent;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      border-radius: 4px;
+      padding: 8px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      cursor: pointer;
+      transition: background 0.15s;
+      display: none;
+    }
+    .upload-btn:hover { background: rgba(0,255,136,0.08); }
+    .upload-btn.visible { display: block; }
+    .upload-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .upload-status {
+      margin-top: 8px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      min-height: 16px;
+      text-align: center;
+    }
+    .upload-status.success { color: var(--accent); }
+    .upload-status.error   { color: var(--danger); }
+    .upload-status.loading { color: var(--accent2); }
+
+    /* ── Config section ── */
+    .config-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    label {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 2px;
+      display: block;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 12px;
+      padding: 7px 10px;
+      transition: border-color 0.2s;
+    }
+    input[type="text"]:focus { outline: none; border-color: var(--accent2); }
+
+    .clear-btn {
+      width: 100%;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 4px;
+      padding: 7px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      cursor: pointer;
+      transition: border-color 0.2s, color 0.2s;
+    }
+    .clear-btn:hover { border-color: var(--danger); color: var(--danger); }
+
+    /* ── Uploaded files list ── */
+    .files-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow-y: auto;
+      max-height: 160px;
+      flex: 1;
+      padding: 16px;
+    }
+    .files-list::-webkit-scrollbar { width: 3px; }
+    .files-list::-webkit-scrollbar-thumb { background: var(--border); }
+
+    .file-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      animation: fadeUp 0.2s ease;
+    }
+    .file-icon { font-size: 14px; flex-shrink: 0; }
+    .file-name {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      color: var(--accent);
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .file-badge {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 9px;
+      padding: 2px 5px;
+      border-radius: 2px;
+      background: rgba(0,255,136,0.1);
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .empty-files {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      padding: 12px 0;
+      font-family: 'IBM Plex Mono', monospace;
+    }
+
+    /* ── Base URL badge ── */
+    .api-url {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      color: var(--muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 5px 8px;
+      word-break: break-all;
+    }
+    .api-url b { color: var(--accent2); }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">CHAT<span>/</span>APP <span style="color:#333">—</span> DEV CONSOLE</div>
+  <div class="status-bar">
+    <div>
+      <span class="status-dot" id="statusDot"></span>
+      <span id="statusText">checking...</span>
+    </div>
+    <div class="session-label">session: <b id="sessionDisplay">—</b></div>
+  </div>
+</header>
+
+<main>
+
+  <!-- ── Chat Panel ── -->
+  <section class="chat-panel">
+    <div class="messages" id="messages">
+      <div class="message system">
+        <div class="msg-bubble">Send a message to start. Upload a file to enable RAG.</div>
+      </div>
+    </div>
+    <div class="input-area">
+      <textarea
+        id="messageInput"
+        placeholder="Type a message... (Enter to send, Shift+Enter for newline)"
+        rows="1"
+      ></textarea>
+      <button class="send-btn" id="sendBtn">SEND ↑</button>
+    </div>
+  </section>
+
+  <!-- ── Sidebar ── -->
+  <aside class="sidebar">
+
+    <div class="sidebar-section">
+      <div class="sidebar-title">API Config</div>
+      <div class="config-row">
+        <div>
+          <label>Base URL</label>
+          <input type="text" id="baseUrl" value="http://localhost:3000" />
+        </div>
+        <div>
+          <label>Session ID</label>
+          <input type="text" id="sessionId" value="" placeholder="auto-generated" />
+        </div>
+        <button class="clear-btn" id="clearBtn">CLEAR CHAT</button>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-title">Upload Document</div>
+      <div class="upload-zone" id="uploadZone">
+        <input type="file" id="fileInput" accept=".pdf,.txt" />
+        <span class="upload-icon">📄</span>
+        <p>Drop a file here<br/>or click to browse</p>
+        <div class="file-types">.pdf · .txt</div>
+      </div>
+      <button class="upload-btn" id="uploadBtn">UPLOAD &amp; INDEX</button>
+      <div class="upload-status" id="uploadStatus"></div>
+    </div>
+
+    <div class="sidebar-section" style="padding-bottom:10px;">
+      <div class="sidebar-title">Indexed Files</div>
+    </div>
+    <div class="files-list" id="filesList">
+      <div class="empty-files">no files indexed yet</div>
+    </div>
+
+  </aside>
+</main>
+
+<script>
+  // ── State ──────────────────────────────────────────────────
+  let selectedFile = null;
+  const indexedFiles = [];
+
+  const sessionId = () => document.getElementById('sessionId').value.trim() || 'dev-session-1';
+  const baseUrl   = () => document.getElementById('baseUrl').value.trim().replace(/\/$/, '');
+
+  // Auto-generate a session ID
+  const defaultSession = 'session-' + Math.random().toString(36).slice(2, 8);
+  document.getElementById('sessionId').value = defaultSession;
+  document.getElementById('sessionDisplay').textContent = defaultSession;
+
+  document.getElementById('sessionId').addEventListener('input', e => {
+    document.getElementById('sessionDisplay').textContent = e.target.value || defaultSession;
+  });
+
+  // ── Health check ───────────────────────────────────────────
+  async function checkHealth() {
+    const dot  = document.getElementById('statusDot');
+    const text = document.getElementById('statusText');
+    try {
+      const r = await fetch(baseUrl() + '/');
+      if (r.ok) {
+        dot.classList.add('online');
+        text.textContent = 'backend online';
+      } else {
+        dot.classList.remove('online');
+        text.textContent = 'backend error';
+      }
+    } catch {
+      dot.classList.remove('online');
+      text.textContent = 'backend offline';
+    }
+  }
+  checkHealth();
+  setInterval(checkHealth, 10000);
+
+  // ── Messages ───────────────────────────────────────────────
+  function addMessage(role, content) {
+    const container = document.getElementById('messages');
+
+    // Remove welcome message if present
+    const sys = container.querySelector('.message.system');
+    if (sys) sys.remove();
+
+    const wrap = document.createElement('div');
+    wrap.className = `message ${role}`;
+
+    const label = document.createElement('div');
+    label.className = 'msg-label';
+    label.textContent = role === 'user' ? 'you' : role === 'tool' ? '⚙ tool call' : 'agent';
+
+    const bubble = document.createElement('div');
+    bubble.className = 'msg-bubble';
+    bubble.textContent = content;
+
+    wrap.appendChild(label);
+    wrap.appendChild(bubble);
+    container.appendChild(wrap);
+    container.scrollTop = container.scrollHeight;
+    return bubble;
+  }
+
+  function showTyping() {
+    const container = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = 'typing-indicator';
+    div.id = 'typingIndicator';
+    div.innerHTML = '<span></span><span></span><span></span>';
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+  }
+
+  function removeTyping() {
+    document.getElementById('typingIndicator')?.remove();
+  }
+
+  // ── Send chat ──────────────────────────────────────────────
+  async function sendMessage() {
+    const input = document.getElementById('messageInput');
+    const btn   = document.getElementById('sendBtn');
+    const text  = input.value.trim();
+    if (!text) return;
+
+    input.value = '';
+    input.style.height = 'auto';
+    addMessage('user', text);
+    btn.disabled = true;
+    showTyping();
+
+    try {
+      const res = await fetch(baseUrl() + '/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+  sessionId: sessionId(),
+
+  messages: [
+    {
+      role: "user",
+      content: text,
+    }
+  ]
+}),
+      });
+
+      removeTyping();
+
+      if (!res.ok) {
+        const err = await res.text();
+        addMessage('assistant', `⚠ Error ${res.status}: ${err}`);
+      } else {
+        const data = await res.json();
+        // Support both { answer } and { message } response shapes
+        addMessage('assistant', data.answer ?? data.message ?? JSON.stringify(data, null, 2));
+      }
+    } catch (e) {
+      removeTyping();
+      addMessage('assistant', `⚠ Could not reach backend at ${baseUrl()}.\nIs the NestJS server running?`);
+    } finally {
+      btn.disabled = false;
+      input.focus();
+    }
+  }
+
+  // Enter to send, Shift+Enter for newline
+  document.getElementById('messageInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  // Auto-resize textarea
+  document.getElementById('messageInput').addEventListener('input', function () {
+    this.style.height = 'auto';
+    this.style.height = Math.min(this.scrollHeight, 140) + 'px';
+  });
+
+  document.getElementById('sendBtn').addEventListener('click', sendMessage);
+
+  // Clear chat
+  document.getElementById('clearBtn').addEventListener('click', () => {
+    const c = document.getElementById('messages');
+    c.innerHTML = '<div class="message system"><div class="msg-bubble">Chat cleared.</div></div>';
+  });
+
+  // ── File upload ────────────────────────────────────────────
+  const uploadZone = document.getElementById('uploadZone');
+  const fileInput  = document.getElementById('fileInput');
+  const uploadBtn  = document.getElementById('uploadBtn');
+  const uploadStatus = document.getElementById('uploadStatus');
+
+  uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+  uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+  uploadZone.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadZone.classList.remove('drag-over');
+    const f = e.dataTransfer.files[0];
+    if (f) setFile(f);
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) setFile(fileInput.files[0]);
+  });
+
+  function setFile(file) {
+    selectedFile = file;
+    const icon = uploadZone.querySelector('.upload-icon');
+    const p    = uploadZone.querySelector('p');
+    icon.textContent = file.name.endsWith('.pdf') ? '📕' : '📃';
+    p.textContent = file.name;
+    uploadStatus.textContent = '';
+    uploadBtn.classList.add('visible');
+  }
+
+  uploadBtn.addEventListener('click', async () => {
+    if (!selectedFile) return;
+    uploadBtn.disabled = true;
+    uploadStatus.className = 'upload-status loading';
+    uploadStatus.textContent = 'indexing...';
+
+    const form = new FormData();
+    form.append('file', selectedFile);
+
+    try {
+      const res = await fetch(baseUrl() + '/upload', { method: 'POST', body: form });
+      if (!res.ok) throw new Error(await res.text());
+
+      uploadStatus.className = 'upload-status success';
+      uploadStatus.textContent = '✓ indexed';
+
+      addFileToList(selectedFile.name);
+      addMessage('assistant', `✓ File "${selectedFile.name}" has been uploaded and indexed. You can now ask questions about it.`);
+
+      selectedFile = null;
+      fileInput.value = '';
+      uploadZone.querySelector('.upload-icon').textContent = '📄';
+      uploadZone.querySelector('p').innerHTML = 'Drop a file here<br/>or click to browse';
+      uploadBtn.classList.remove('visible');
+    } catch (e) {
+      uploadStatus.className = 'upload-status error';
+      uploadStatus.textContent = '✗ ' + e.message;
+    } finally {
+      uploadBtn.disabled = false;
+    }
+  });
+
+  function addFileToList(name) {
+    indexedFiles.push(name);
+    const list = document.getElementById('filesList');
+    list.querySelector('.empty-files')?.remove();
+
+    const ext = name.split('.').pop().toUpperCase();
+    const item = document.createElement('div');
+    item.className = 'file-item';
+    item.innerHTML = `
+      <span class="file-icon">${ext === 'PDF' ? '📕' : '📃'}</span>
+      <span class="file-name">${name}</span>
+      <span class="file-badge">${ext}</span>
+    `;
+    list.appendChild(item);
+  }
+</script>
+</body>
+</html>
